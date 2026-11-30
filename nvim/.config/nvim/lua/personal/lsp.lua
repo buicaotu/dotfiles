@@ -31,6 +31,11 @@ vim.diagnostic.config({
     header = "",
   },
 })
+
+vim.api.nvim_create_user_command("LspFormat", function()
+  vim.lsp.buf.format { async = true }
+end, {})
+
 local wk = require("which-key")
 wk.add({
   { "<leader>l", group = "LSP" },
