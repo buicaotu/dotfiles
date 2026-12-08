@@ -8,9 +8,11 @@ local function is_remote_server()
   return os.getenv("NVIM_REMOTE") ~= nil
 end
 
-local function is_headless()
+-- A server we attach to is started with `--listen` (either via `--headless`
+-- initially, or via `--embed` after `:restart`), so key off that instead.
+local function is_listen_server()
   for _, arg in ipairs(vim.v.argv) do
-    if arg == '--headless' then
+    if arg == '--listen' then
       return true
     end
   end
@@ -65,7 +67,7 @@ local function setup_detach_remaps()
 end
 
 function M.setup()
-  if is_headless() then
+  if is_listen_server() then
     setup_detach_remaps()
   end
 
