@@ -115,8 +115,8 @@ vim.api.nvim_create_autocmd('LspAttach', {
     })
 
     local client = event.data and vim.lsp.get_client_by_id(event.data.client_id)
-    if client and (client.name == "ts_ls" or client.name == "tsgo") then
-      -- Prefer external formatters (efm/prettier/eslint) over ts language servers.
+    if client and client.name == "tsc" then
+      -- Prefer external formatters (efm/prettier/eslint) over the ts language server.
       client.server_capabilities.documentFormattingProvider = false
     end
   end
@@ -138,7 +138,7 @@ if vim.fn.executable('tree-sitter') == 0 and not mr.is_installed('tree-sitter-cl
 end
 
 require("mason-lspconfig").setup({
-  ensure_installed = { "ts_ls", "tsgo", "eslint", "efm", "cssls" },
+  ensure_installed = { "eslint", "efm", "cssls" },
   automatic_enable = false,
   automatic_installation = true,
 })
@@ -200,26 +200,6 @@ vim.lsp.config('jdtls', {
   },
 })
 
-vim.lsp.config('denols', {
-  root_dir = function(bufnr, on_dir)
-    local fname = vim.api.nvim_buf_get_name(bufnr)
-    if fname == "" then
-      return
-    end
-
-    local root = lsp_util.root_pattern("deno.json", "deno.jsonc")(fname)
-    if root then
-      on_dir(root)
-    end
-  end,
-  init_options = {
-    enable = true,
-    lint = true,
-    unstable = true,
-    importMap = "./deno.json"
-  }
-})
-
 local ts_inlay_prefs = {
   includeInlayParameterNameHints = 'all',
   includeInlayParameterNameHintsWhenArgumentMatchesName = true,
@@ -233,46 +213,33 @@ local ts_inlay_prefs = {
 
 local function ts_root_dir(bufnr, on_dir)
   local root_markers = { "package.json", "tsconfig.json", "jsconfig.json" }
-  local deno_path = vim.fs.root(bufnr, { 'deno.json', 'deno.jsonc', 'deno.lock' })
   local project_root = vim.fs.root(bufnr, root_markers)
-  if deno_path and (not project_root or #deno_path >= #project_root) then
-    return
-  end
   -- We fallback to the current working directory if no project root is found
   on_dir(project_root or vim.fn.getcwd())
 end
 
-vim.lsp.config('ts_ls', {
+-- TypeScript 7 native language server (`tsc --lsp`). nvim-lspconfig has no
+-- `tsc` config, so it is defined fully here.
+vim.lsp.config('tsc', {
+  cmd = { 'tsc', '--lsp', '--stdio' },
+  filetypes = { 'javascript', 'javascriptreact', 'typescript', 'typescriptreact' },
+  root_dir = ts_root_dir,
   init_options = {
     preferences = ts_inlay_prefs,
   },
-  root_dir = ts_root_dir,
-})
-
-vim.lsp.config('tsgo', {
-  init_options = {
-    preferences = ts_inlay_prefs,
+  settings = {
+    typescript = {
+      inlayHints = {
+        parameterNames = { enabled = 'literals', suppressWhenArgumentMatchesName = true },
+        parameterTypes = { enabled = true },
+        variableTypes = { enabled = true },
+        propertyDeclarationTypes = { enabled = true },
+        functionLikeReturnTypes = { enabled = true },
+        enumMemberValues = { enabled = true },
+      },
+    },
   },
-  root_dir = ts_root_dir,
 })
-
-vim.api.nvim_create_user_command("LspSwitchTs", function()
-  local ts_ls_enabled = vim.lsp.is_enabled("ts_ls")
-
-  if ts_ls_enabled then
-    vim.lsp.enable("ts_ls", false)
-    vim.lsp.enable("tsgo", true)
-    vim.notify("Switched to tsgo (ts_ls disabled)", vim.log.levels.INFO)
-  else
-    vim.lsp.enable("tsgo", false)
-    vim.lsp.enable("ts_ls", true)
-    vim.notify("Switched to ts_ls (tsgo disabled)", vim.log.levels.INFO)
-  end
-
-  if vim.v.vim_did_enter == 1 then
-    vim.cmd.doautoall('nvim.lsp.enable FileType')
-  end
-end, { desc = "Toggle between ts_ls and tsgo LSPs" })
 
 local prettier = {
   formatCommand = "./node_modules/.bin/prettier --stdin-filepath ${INPUT}",
@@ -336,7 +303,7 @@ vim.lsp.config('lua_ls', {
   },
 })
 
-vim.lsp.enable({ 'tsgo', 'denols', 'eslint', 'efm', 'lua_ls', 'cssls', 'copilot' })
+vim.lsp.enable({ 'tsc', 'eslint', 'efm', 'lua_ls', 'cssls', 'copilot' })
 
 -- Java LSP is picked by java_lsp in .env.lua: "jdtls" here; "expresso" and
 -- "intellij" are plugins (lua/plugins/expresso.lua, intellij-lsp.lua).
